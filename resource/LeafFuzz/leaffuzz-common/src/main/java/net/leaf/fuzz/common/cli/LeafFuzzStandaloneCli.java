@@ -137,7 +137,11 @@ public final class LeafFuzzStandaloneCli {
         int timeoutMs = 3_000;
         int protocol = -1;
         double maxRttP95Ms = 55.0;
+        String scenario = LeafFuzzTcpSwarmClient.SCENARIO_SPREAD_SURVIVAL;
+        int viewDistance = 8;
+        long seed = 1337L;
         Path reportOut = null;
+        Path jsonOut = null;
 
         int startIdx = (args.length > 0 && "swarm".equalsIgnoreCase(args[0])) ? 1 : 0;
         for (int i = startIdx; i < args.length; i++) {
@@ -181,6 +185,22 @@ public final class LeafFuzzStandaloneCli {
                 protocol = "auto".equalsIgnoreCase(pv) ? -1 : parseIntOrDefault(pv, -1);
             } else if ("--max-rtt-ms".equals(arg) && i + 1 < args.length) {
                 maxRttP95Ms = parseDoubleOrDefault(args[++i], 55.0);
+            } else if ("--scenario".equals(arg) && i + 1 < args.length) {
+                scenario = args[++i];
+            } else if (arg.startsWith("--scenario=")) {
+                scenario = arg.substring("--scenario=".length());
+            } else if ("--view-distance".equals(arg) && i + 1 < args.length) {
+                viewDistance = parseIntOrDefault(args[++i], 8);
+            } else if (arg.startsWith("--view-distance=")) {
+                viewDistance = parseIntOrDefault(arg.substring("--view-distance=".length()), 8);
+            } else if ("--seed".equals(arg) && i + 1 < args.length) {
+                seed = parseLongOrDefault(args[++i], 1337L);
+            } else if (arg.startsWith("--seed=")) {
+                seed = parseLongOrDefault(arg.substring("--seed=".length()), 1337L);
+            } else if ("--json-out".equals(arg) && i + 1 < args.length) {
+                jsonOut = Path.of(args[++i]);
+            } else if (arg.startsWith("--json-out=")) {
+                jsonOut = Path.of(arg.substring("--json-out=".length()));
             } else if ("--report".equals(arg) && i + 1 < args.length) {
                 reportOut = Path.of(args[++i]);
             } else if (arg.startsWith("--report=")) {
@@ -196,11 +216,18 @@ public final class LeafFuzzStandaloneCli {
                 durationSec,
                 timeoutMs,
                 protocol,
-                maxRttP95Ms
+                maxRttP95Ms,
+                scenario,
+                viewDistance,
+                seed,
+                jsonOut != null ? jsonOut.toString() : ""
         );
         SwarmReadinessReport report = LeafFuzzTcpSwarmClient.runSwarm(cfg);
         for (String line : report.formatConsoleLines()) {
             out.println(line);
+        }
+        if (jsonOut != null && Files.exists(jsonOut)) {
+            out.println("Saved JSON swarm telemetry: " + jsonOut.toAbsolutePath());
         }
         if (reportOut != null) {
             try {
@@ -322,7 +349,7 @@ public final class LeafFuzzStandaloneCli {
           out.println("LeafFuzz Standalone Swarm & Server Production Readiness CLI");
           out.println("Usage:");
           out.println("  java -jar LeafFuzz.jar triage (--input-dir <dir> | --jar <file.jar>) [--max-pass 200] [--threads <n>] [--fail-on-reject] [--out-json triage.json] [--out-csv triage.csv] [--out-md triage.md]");
-          out.println("  java -jar LeafFuzz.jar swarm [--host 127.0.0.1] [--port 25565] [--players auto|100] [--duration-sec 30] [--report report.md]");
+          out.println("  java -jar LeafFuzz.jar swarm [--host 127.0.0.1] [--port 25565] [--players auto|1000] [--duration-sec 30] [--scenario spread_survival|border_crossing|crowd_hotspot|adversarial_churn] [--view-distance 8] [--seed 1337] [--json-out swarm.json] [--report report.md]");
           out.println("  java -jar LeafFuzz.jar extract-mineflayer [--out ./bench-swarm.js]");
           out.println("  java -jar LeafFuzz.jar --version");
       }
@@ -345,6 +372,18 @@ public final class LeafFuzzStandaloneCli {
         try {
             return Double.parseDouble(raw.trim());
         } catch (NumberFormatException ignored) {
+            return fallback;
+        }
+    }
+
+    private static long parseLongOrDefault(String raw, long fallback) {
+        if (raw == null || raw.isBlank()) {
+            return fallback;
+        }
+        try {
+            return Long.parseLong(raw.trim());
+        } catch (NumberFormatException nfe) {
+            System.err.println("[LeafFuzzStandaloneCli] Invalid long flag '" + raw + "', using default " + fallback + ": " + nfe.getMessage());
             return fallback;
         }
     }
