@@ -1,6 +1,6 @@
 # Bundled SDK & Addon APIs (`LeafFuzz`)
 
-`LeafFuzz` consumes the multi-platform LeafCraft SDK (`io.github.leafcraftdev:<module>:1.0.0`) as published Maven artifacts from `LeafCraftDev/MC`, shades the runtime classes into `LeafFuzz`, and re-exports them (`api` scope) so contributors and addon developers can use every module below without adding extra runtime dependencies.
+`LeafFuzz` consumes the multi-platform LeafCraft SDK (`io.github.leafcraftdev:<module>:<version>`) as published Maven artifacts from `LeafCraftDev/LeafSDK`, shades the runtime classes into `LeafFuzz`, and re-exports them (`api` scope) so contributors and addon developers can use every module below without adding extra runtime dependencies.
 
 - **IDE Javadoc & Sources:** Every published `io.github.leafcraftdev:<module>` artifact includes `-sources.jar`, `-javadoc.jar`, and embedded Markdown documentation under `META-INF/leaf-sdk/<module>/`.
 - **Local Repository Guides:** Every SDK module's `README.md` and ADRs are projected into [`docs/sdk/`](README.md) in this repository for immediate browsing and code search.
@@ -17,9 +17,9 @@
 | `units-api` | `io.github.leafcraftdev:units-api:1.0.0` | Yes (`api` + shaded) | Dependency-free temporal (`20t`, `1d12h`), spatial (`256c`, `2km`), and data-size (`256MB`) parsers. | [`docs/sdk/units-api/README.md`](units-api/README.md) |
 | `bit-api` | `io.github.leafcraftdev:bit-api:1.0.0` | Yes (`api` + shaded) | Plugin-agnostic Power-On, Continuous, and Initiated Built-In Test (`PBIT` / `CBIT` / `IBIT`) framework (`BitRunner`, `BitCodeRegistry`). | [`docs/sdk/bit-api/README.md`](bit-api/README.md) |
 | `config-bit-api` | `io.github.leafcraftdev:config-bit-api:1.0.0` | Yes (`api` + shaded) | Declarative YAML `@type` / `@range` / `@options` comment-directive schema validation (`DirectiveValidator`, `MessageKeyParity`). | [`docs/sdk/config-bit-api/README.md`](config-bit-api/README.md) |
-| `bytecode-api` | `io.github.leafcraftdev:bytecode-api:1.0.0` | Yes (`api` + shaded) | Zero-classloading JVM `.class` constant-pool, config-key, and causal-graph bytecode scanner (`BytecodeConfigScanner`, `BytecodeCausalGraphScanner`, `JarConfigScanner`). | [`docs/sdk/bytecode-api/README.md`](bytecode-api/README.md) |
+| `bytecode-api` | `io.github.leafcraftdev:bytecode-api:1.0.1` | Yes (`api` + shaded) | Zero-classloading JVM `.class` constant-pool, config-key, and causal-graph bytecode scanner (`BytecodeConfigScanner`, `BytecodeCausalGraphScanner`, `JarConfigScanner`). | [`docs/sdk/bytecode-api/README.md`](bytecode-api/README.md) |
 | `predict-api` | `io.github.leafcraftdev:predict-api:1.0.0` | Yes (`api` + shaded) | Online statistical estimators (`EwmaEstimator`, `BernoulliEstimator`), `AimdLimiter`, `BudgetPacer`, `WaterFillingAllocator`, and `UnitCurve`. | [`docs/sdk/predict-api/README.md`](predict-api/README.md) |
 
 ## Full SDK Catalog
 
-See [`docs/sdk/README.md`](README.md) for the complete 5-layer architecture overview across all 16 SDK modules.
+See [`docs/sdk/README.md`](README.md) for the complete 5-layer architecture overview across all 17 SDK modules.

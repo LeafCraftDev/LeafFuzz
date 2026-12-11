@@ -18,16 +18,16 @@ repositories {
 }
 
 dependencies {
-    api project(':server-api')
-    api project(':yaml-api')
-    api project(':units-api')
-    api project(':bit-api')
-    api project(':config-bit-api')
-    api project(':bytecode-api')
-    api project(':commands-api')
-    api project(':menu-api')
-    api project(':effects-api')
-    api project(':predict-api')
+    api "io.github.leafcraftdev:server-api:1.0.0"
+    api "io.github.leafcraftdev:yaml-api:1.0.0"
+    api "io.github.leafcraftdev:units-api:1.0.0"
+    api "io.github.leafcraftdev:bit-api:1.0.0"
+    api "io.github.leafcraftdev:config-bit-api:1.0.0"
+    api "io.github.leafcraftdev:bytecode-api:1.0.1"
+    api "io.github.leafcraftdev:commands-api:1.0.0"
+    api "io.github.leafcraftdev:menu-api:1.0.0"
+    api "io.github.leafcraftdev:effects-api:1.0.0"
+    api "io.github.leafcraftdev:predict-api:1.0.0"
     api project(':helpers:stresstest-core')
     compileOnly 'com.mojang:brigadier:1.2.9'
 
