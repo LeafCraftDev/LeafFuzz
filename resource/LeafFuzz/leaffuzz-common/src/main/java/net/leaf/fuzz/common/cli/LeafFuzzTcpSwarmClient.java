@@ -1364,12 +1364,13 @@ public final class LeafFuzzTcpSwarmClient {
         private void dispatchPersonaSkillPacket(PersonaPolicyBotActor.BotStepRecord step, String skill)
                 throws IOException {
             // Scenario steering overrides movement vector while still executing persona micro-skills.
-            if (SCENARIO_BORDER_CROSSING.equals(config.scenario()) && (step.stepIndex() % 2 == 0)) {
+            if (SCENARIO_BORDER_CROSSING.equals(config.scenario())) {
                 double nx, ny, nz;
                 float nyaw;
                 synchronized (posLock) {
-                    double targetX = ((step.stepIndex() / 20) % 2 == 0) ? 520.0 : 504.0;
-                    double dx = Math.signum(targetX - curX) * Math.min(0.45, Math.abs(targetX - curX));
+                    // Oscillate across the X=512 +/- 4 hysteresis seam (60 steps * 0.48 = 28.8 blocks/half-cycle).
+                    double targetX = ((step.stepIndex() / 60) % 2 == 0) ? 528.0 : 496.0;
+                    double dx = Math.signum(targetX - curX) * Math.min(0.48, Math.abs(targetX - curX));
                     curX += (dx == 0.0 ? 0.35 : dx);
                     curYaw = dx >= 0 ? -90.0f : 90.0f;
                     nx = curX;

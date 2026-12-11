@@ -22,7 +22,7 @@ dependencies {
     api project(':resource:LeafFuzz:leaffuzz-common')
     implementation(project(':bukkit:bukkit-common')) { transitive = false }
     compileOnly 'io.papermc.paper:paper-api:1.21.4-R0.1-SNAPSHOT'
-    implementation "io.github.leafcraftdev:commands-api:1.0.0"
+    implementation "io.github.leafcraftdev:commands-api:1.0.1"
 
     testImplementation 'io.papermc.paper:paper-api:1.21.4-R0.1-SNAPSHOT'
     testImplementation rootProject.libs.jqwik

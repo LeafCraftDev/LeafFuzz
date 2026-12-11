@@ -19,12 +19,12 @@ repositories {
 
 dependencies {
     api "io.github.leafcraftdev:server-api:1.0.0"
-    api "io.github.leafcraftdev:yaml-api:1.0.0"
-    api "io.github.leafcraftdev:units-api:1.0.0"
+    api "io.github.leafcraftdev:yaml-api:1.0.1"
+    api "io.github.leafcraftdev:units-api:1.0.1"
     api "io.github.leafcraftdev:bit-api:1.0.0"
     api "io.github.leafcraftdev:config-bit-api:1.0.0"
-    api "io.github.leafcraftdev:bytecode-api:1.0.1"
-    api "io.github.leafcraftdev:commands-api:1.0.0"
+    api "io.github.leafcraftdev:bytecode-api:1.0.2"
+    api "io.github.leafcraftdev:commands-api:1.0.1"
     api "io.github.leafcraftdev:menu-api:1.0.0"
     api "io.github.leafcraftdev:effects-api:1.0.0"
     api "io.github.leafcraftdev:predict-api:1.0.0"
