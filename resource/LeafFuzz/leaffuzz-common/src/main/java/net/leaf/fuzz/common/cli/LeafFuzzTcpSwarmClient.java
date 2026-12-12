@@ -158,7 +158,8 @@ public final class LeafFuzzTcpSwarmClient {
             String scenario,
             int viewDistance,
             long seed,
-            String jsonOutPath
+            String jsonOutPath,
+            List<Integer> explicitRampSteps
     ) {
         public SwarmConfig {
             host = (host == null || host.isBlank()) ? "127.0.0.1" : host.trim();
@@ -172,6 +173,39 @@ public final class LeafFuzzTcpSwarmClient {
             scenario = normalizeScenario(scenario);
             viewDistance = Math.max(2, Math.min(32, viewDistance <= 0 ? 8 : viewDistance));
             jsonOutPath = jsonOutPath == null ? "" : jsonOutPath.trim();
+            explicitRampSteps = normalizeRampSteps(explicitRampSteps);
+        }
+
+        /** Backward-compatible 12-argument constructor preserving existing callers and tests. */
+        public SwarmConfig(
+                String host,
+                int port,
+                int targetPlayers,
+                boolean rampUntilUnstable,
+                int durationSeconds,
+                int connectTimeoutMs,
+                int protocolVersion,
+                double maxStableRttP95Ms,
+                String scenario,
+                int viewDistance,
+                long seed,
+                String jsonOutPath
+        ) {
+            this(
+                    host,
+                    port,
+                    targetPlayers,
+                    rampUntilUnstable,
+                    durationSeconds,
+                    connectTimeoutMs,
+                    protocolVersion,
+                    maxStableRttP95Ms,
+                    scenario,
+                    viewDistance,
+                    seed,
+                    jsonOutPath,
+                    List.of()
+            );
         }
 
         /** Backward-compatible 8-argument constructor preserving existing callers and tests. */
@@ -197,8 +231,50 @@ public final class LeafFuzzTcpSwarmClient {
                     SCENARIO_SPREAD_SURVIVAL,
                     8,
                     1337L,
-                    ""
+                    "",
+                    List.of()
             );
+        }
+
+        public static List<Integer> normalizeRampSteps(List<Integer> raw) {
+            if (raw == null || raw.isEmpty()) {
+                return List.of();
+            }
+            List<Integer> cleaned = new ArrayList<>();
+            for (Integer step : raw) {
+                if (step != null && step > 0) {
+                    int clamped = Math.min(MAX_TARGET_PLAYERS, step);
+                    if (!cleaned.contains(clamped)) {
+                        cleaned.add(clamped);
+                    }
+                }
+            }
+            Collections.sort(cleaned);
+            return List.copyOf(cleaned);
+        }
+
+        public static List<Integer> parseRampSteps(String csv) {
+            if (csv == null || csv.isBlank()) {
+                return List.of();
+            }
+            List<Integer> parsed = new ArrayList<>();
+            for (String part : csv.split(",")) {
+                String trimmed = part.trim();
+                if (trimmed.isEmpty()) {
+                    continue;
+                }
+                final int v;
+                try {
+                    v = Integer.parseInt(trimmed);
+                } catch (NumberFormatException ex) {
+                    throw new IllegalArgumentException("Invalid --ramp-steps value '" + trimmed + "'", ex);
+                }
+                if (v <= 0) {
+                    throw new IllegalArgumentException("--ramp-steps values must be > 0, got " + v);
+                }
+                parsed.add(v);
+            }
+            return normalizeRampSteps(parsed);
         }
 
         public static SwarmConfig defaults() {
@@ -685,9 +761,14 @@ public final class LeafFuzzTcpSwarmClient {
             telemetry.rttSamples.add(initialProbe.pingRttMs());
         }
 
-        List<Integer> rampSchedule = config.rampUntilUnstable()
-                ? computeRampSchedule(config.targetPlayers())
-                : List.of(config.targetPlayers());
+        List<Integer> rampSchedule;
+        if (!config.rampUntilUnstable()) {
+            rampSchedule = List.of(config.targetPlayers());
+        } else if (!config.explicitRampSteps().isEmpty()) {
+            rampSchedule = config.explicitRampSteps();
+        } else {
+            rampSchedule = computeRampSchedule(config.targetPlayers());
+        }
 
         List<ActiveBotConnection> activeBots = new CopyOnWriteArrayList<>();
         AtomicBoolean keepRunning = new AtomicBoolean(true);
@@ -748,6 +829,7 @@ public final class LeafFuzzTcpSwarmClient {
 
                 long stepDeadline = System.currentTimeMillis() + effectiveStepMs;
                 int tickCounter = 0;
+                List<Double> stepRttSamples = new ArrayList<>();
                 while (System.currentTimeMillis() < stepDeadline) {
                     if ((tickCounter % 4) == 0) {
                         ServerStatusProbe probe = probeServerStatus(
@@ -757,6 +839,7 @@ public final class LeafFuzzTcpSwarmClient {
                         );
                         if (probe.reachable() && probe.pingRttMs() > 0.0) {
                             telemetry.rttSamples.add(probe.pingRttMs());
+                            stepRttSamples.add(probe.pingRttMs());
                         }
                     }
                     for (ActiveBotConnection b : activeBots) {
@@ -793,9 +876,12 @@ public final class LeafFuzzTcpSwarmClient {
                 int liveConnected = countAlive(activeBots);
                 int playReady = countPlayReady(activeBots);
                 peakConnected = Math.max(peakConnected, liveConnected);
-                double curP50 = percentile(telemetry.rttSamples, 0.50);
-                double curP95 = percentile(telemetry.rttSamples, 0.95);
-                double curMax = percentile(telemetry.rttSamples, 1.00);
+                List<Double> effectiveStepRtt = !stepRttSamples.isEmpty()
+                        ? stepRttSamples
+                        : (!telemetry.rttSamples.isEmpty() ? telemetry.rttSamples : telemetry.handshakeSamples);
+                double curP50 = percentile(effectiveStepRtt, 0.50);
+                double curP95 = percentile(effectiveStepRtt, 0.95);
+                double curMax = percentile(effectiveStepRtt, 1.00);
                 double hoP50 = percentile(telemetry.handoffLatencyMs, 0.50);
                 double hoP95 = percentile(telemetry.handoffLatencyMs, 0.95);
                 double hoMax = percentile(telemetry.handoffLatencyMs, 1.00);
@@ -860,9 +946,12 @@ public final class LeafFuzzTcpSwarmClient {
             }
         }
 
-        double meanRtt = mean(telemetry.rttSamples);
-        double p95Rtt = percentile(telemetry.rttSamples, 0.95);
-        double maxRtt = percentile(telemetry.rttSamples, 1.0);
+        List<Double> finalRttSamples = !telemetry.rttSamples.isEmpty()
+                ? telemetry.rttSamples
+                : telemetry.handshakeSamples;
+        double meanRtt = mean(finalRttSamples);
+        double p95Rtt = percentile(finalRttSamples, 0.95);
+        double maxRtt = percentile(finalRttSamples, 1.0);
         long elapsed = Math.max(1L, System.currentTimeMillis() - t0);
 
         Verdict verdict;
@@ -1022,7 +1111,7 @@ public final class LeafFuzzTcpSwarmClient {
             }
 
             double handshakeMs = (System.nanoTime() - t0) / 1_000_000.0;
-            telemetry.rttSamples.add(handshakeMs);
+            telemetry.handshakeSamples.add(handshakeMs);
 
             ActiveBotConnection botConn = new ActiveBotConnection(
                     slotIndex,
@@ -1068,6 +1157,7 @@ public final class LeafFuzzTcpSwarmClient {
      */
     static final class SwarmTelemetry {
         final List<Double> rttSamples = new CopyOnWriteArrayList<>();
+        final List<Double> handshakeSamples = new CopyOnWriteArrayList<>();
         final List<Double> handoffLatencyMs = new CopyOnWriteArrayList<>();
         final AtomicInteger droppedConnections = new AtomicInteger();
         final AtomicInteger totalSteps = new AtomicInteger();

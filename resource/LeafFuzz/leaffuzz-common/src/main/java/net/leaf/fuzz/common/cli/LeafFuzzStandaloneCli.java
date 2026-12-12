@@ -140,6 +140,7 @@ public final class LeafFuzzStandaloneCli {
         String scenario = LeafFuzzTcpSwarmClient.SCENARIO_SPREAD_SURVIVAL;
         int viewDistance = 8;
         long seed = 1337L;
+        java.util.List<Integer> explicitRampSteps = java.util.List.of();
         Path reportOut = null;
         Path jsonOut = null;
 
@@ -174,6 +175,18 @@ public final class LeafFuzzStandaloneCli {
                 rampUntilUnstable = false;
             } else if ("--ramp".equals(arg) || "--ramp-until-unstable".equals(arg)) {
                 rampUntilUnstable = true;
+            } else if ("--ramp-steps".equals(arg) && i + 1 < args.length) {
+                explicitRampSteps = SwarmConfig.parseRampSteps(args[++i]);
+                if (!explicitRampSteps.isEmpty()) {
+                    rampUntilUnstable = true;
+                    players = Math.max(players, explicitRampSteps.get(explicitRampSteps.size() - 1));
+                }
+            } else if (arg.startsWith("--ramp-steps=")) {
+                explicitRampSteps = SwarmConfig.parseRampSteps(arg.substring("--ramp-steps=".length()));
+                if (!explicitRampSteps.isEmpty()) {
+                    rampUntilUnstable = true;
+                    players = Math.max(players, explicitRampSteps.get(explicitRampSteps.size() - 1));
+                }
             } else if ("--duration-sec".equals(arg) && i + 1 < args.length) {
                 durationSec = parseIntOrDefault(args[++i], 15);
             } else if (arg.startsWith("--duration-sec=")) {
@@ -220,7 +233,8 @@ public final class LeafFuzzStandaloneCli {
                 scenario,
                 viewDistance,
                 seed,
-                jsonOut != null ? jsonOut.toString() : ""
+                jsonOut != null ? jsonOut.toString() : "",
+                explicitRampSteps
         );
         SwarmReadinessReport report = LeafFuzzTcpSwarmClient.runSwarm(cfg);
         for (String line : report.formatConsoleLines()) {

@@ -62,6 +62,11 @@ final class LeafFuzzTcpSwarmProtocol777Test {
                 LeafFuzzTcpSwarmClient.SCENARIO_SPREAD_SURVIVAL,
                 SwarmConfig.normalizeScenario("unknown_value")
         );
+        assertEquals(java.util.List.of(64, 128, 192, 256), SwarmConfig.parseRampSteps("64, 128, 192, 256"));
+        org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalArgumentException.class,
+                () -> SwarmConfig.parseRampSteps("64,bogus")
+        );
     }
 
     @Test
@@ -166,6 +171,114 @@ final class LeafFuzzTcpSwarmProtocol777Test {
         } finally {
             running.set(false);
             pool.shutdownNow();
+        }
+    }
+
+    @Test
+    @DisplayName("Explicit --ramp-steps are honored and slow login handshakes do not pollute network RTT p95")
+    void explicitRampStepsAndLoginHandshakeIsolation(@TempDir Path tempDir) throws Exception {
+        AtomicBoolean running = new AtomicBoolean(true);
+        ExecutorService pool = Executors.newCachedThreadPool();
+        try (ServerSocket server = new ServerSocket(0)) {
+            int port = server.getLocalPort();
+            pool.submit(() -> {
+                while (running.get() && !server.isClosed()) {
+                    try {
+                        Socket client = server.accept();
+                        pool.submit(() -> handleSlowLoginMockClient(client));
+                    } catch (IOException ignored) {
+                        break;
+                    }
+                }
+            });
+
+            Path jsonOut = tempDir.resolve("swarm-ramp.json");
+            ByteArrayOutputStream cliOut = new ByteArrayOutputStream();
+            ByteArrayOutputStream cliErr = new ByteArrayOutputStream();
+            int exit = LeafFuzzStandaloneCli.executeCli(
+                    new String[]{
+                            "swarm",
+                            "--host", "127.0.0.1",
+                            "--port", String.valueOf(port),
+                            "--players", "4",
+                            "--ramp-steps", "2,4",
+                            "--duration-sec", "2",
+                            "--max-rtt-ms", "150",
+                            "--scenario", "crowd_hotspot",
+                            "--view-distance", "6",
+                            "--seed", "2026",
+                            "--json-out", jsonOut.toString()
+                    },
+                    new PrintStream(cliOut, true, StandardCharsets.UTF_8),
+                    new PrintStream(cliErr, true, StandardCharsets.UTF_8)
+            );
+            running.set(false);
+            server.close();
+            pool.shutdownNow();
+
+            assertEquals(0, exit, "Slow login queue (~260ms) must not trip 150ms network RTT gate; stderr=" + cliErr);
+            String json = Files.readString(jsonOut, StandardCharsets.UTF_8);
+            assertTrue(json.contains("\"verdict\": \"PASS\""), json);
+            assertTrue(json.contains("\"stepPlayers\": 2"), json);
+            assertTrue(json.contains("\"stepPlayers\": 4"), json);
+        } finally {
+            running.set(false);
+            pool.shutdownNow();
+        }
+    }
+
+    private static void handleSlowLoginMockClient(Socket client) {
+        try (client) {
+            client.setSoTimeout(3_000);
+            InputStream in = client.getInputStream();
+            OutputStream out = client.getOutputStream();
+
+            RawPacket hs = LeafFuzzTcpSwarmClient.readPacket(in, -1);
+            ByteArrayInputStream hsIn = new ByteArrayInputStream(hs.payload());
+            LeafFuzzTcpSwarmClient.readVarInt(hsIn);
+            LeafFuzzTcpSwarmClient.readUtfString(hsIn, 255);
+            hsIn.readNBytes(2);
+            int nextState = LeafFuzzTcpSwarmClient.readVarInt(hsIn);
+            if (nextState == 1) {
+                LeafFuzzTcpSwarmClient.readPacket(in, -1);
+                ByteArrayOutputStream status = new ByteArrayOutputStream();
+                LeafFuzzTcpSwarmClient.writeUtfString(
+                        status,
+                        "{\"version\":{\"name\":\"26.3-GoldLeafMock\",\"protocol\":777},\"players\":{\"max\":2000,\"online\":0}}"
+                );
+                LeafFuzzTcpSwarmClient.sendPacket(out, 0x00, status.toByteArray(), -1);
+                RawPacket ping = LeafFuzzTcpSwarmClient.readPacket(in, -1);
+                LeafFuzzTcpSwarmClient.sendPacket(out, 0x01, ping.payload(), -1);
+                return;
+            }
+
+            // Simulate Paper maxJoinsPerTick login queue delay (260ms > 150ms network RTT gate).
+            RawPacket loginStart = LeafFuzzTcpSwarmClient.readPacket(in, -1);
+            String user = LeafFuzzTcpSwarmClient.readUtfString(new ByteArrayInputStream(loginStart.payload()), 32);
+            try {
+                Thread.sleep(260L);
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            ByteArrayOutputStream loginOk = new ByteArrayOutputStream();
+            UUID u = UUID.nameUUIDFromBytes(("OfflinePlayer:" + user).getBytes(StandardCharsets.UTF_8));
+            DataOutputStream ldos = new DataOutputStream(loginOk);
+            ldos.writeLong(u.getMostSignificantBits());
+            ldos.writeLong(u.getLeastSignificantBits());
+            LeafFuzzTcpSwarmClient.writeUtfString(loginOk, user);
+            LeafFuzzTcpSwarmClient.writeVarInt(loginOk, 0);
+            LeafFuzzTcpSwarmClient.sendPacket(out, 0x02, loginOk.toByteArray(), -1);
+            LeafFuzzTcpSwarmClient.readPacket(in, -1);
+
+            LeafFuzzTcpSwarmClient.sendPacket(out, LeafFuzzTcpSwarmClient.CB_CONFIG_FINISH, new byte[0], -1);
+            LeafFuzzTcpSwarmClient.readPacket(in, -1);
+            LeafFuzzTcpSwarmClient.sendPacket(out, LeafFuzzTcpSwarmClient.CB_PLAY_JOIN_GAME, ByteBuffer.allocate(4).putInt(42).array(), -1);
+            sendMockPlayerPos(out, -1, 1, 0.5, 65.0, 0.5);
+            while (!client.isClosed()) {
+                LeafFuzzTcpSwarmClient.readPacket(in, -1);
+            }
+        } catch (IOException ignored) {
         }
     }
 
